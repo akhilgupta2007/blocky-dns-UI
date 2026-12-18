@@ -1,4 +1,5 @@
 import json
+import time
 import asyncio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
@@ -8,6 +9,9 @@ from retention import prune_old_logs
 from routing_cache import get_cached_routing_rules
 
 router = APIRouter(prefix="/api/logs", tags=["logs"], dependencies=[Depends(get_current_user)])
+
+_LOG_COUNT_CACHE = {}
+_LOG_COUNT_TTL_SECONDS = 10.0
 
 def enrich_log_rows(rows: list) -> list:
     """Enriches log rows using in-memory routing cache. Zero SQLite queries!"""
@@ -111,15 +115,32 @@ def get_logs(
         where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
 
         # Count total matching rows
-        count_query = f"""
-        SELECT COUNT(*) as total
-        FROM log_entries l
-        LEFT JOIN devices d ON l.client_ip = d.client_ip
-        {where_clause};
-        """
-        cursor.execute(count_query, params)
-        row = cursor.fetchone()
-        total_count = row["total"] if row else 0
+        has_user_filters = bool(search or client_ip or (stat and stat != "ALL") or from_ts or to_ts)
+        if not has_user_filters:
+            cache_key = f"unfiltered_{include_ptr}"
+            cached_entry = _LOG_COUNT_CACHE.get(cache_key)
+            if cached_entry and (time.time() - cached_entry[1] < _LOG_COUNT_TTL_SECONDS):
+                total_count = cached_entry[0]
+            else:
+                # Use covering index idx_log_type instead of scanning full table heap with NOT LIKE
+                if not include_ptr:
+                    cursor.execute("SELECT COUNT(*) as total FROM log_entries WHERE response_type != 'SPECIAL';")
+                else:
+                    cursor.execute("SELECT COUNT(*) as total FROM log_entries;")
+                row = cursor.fetchone()
+                total_count = row["total"] if row else 0
+                _LOG_COUNT_CACHE[cache_key] = (total_count, time.time())
+        else:
+            count_join = "LEFT JOIN devices d ON l.client_ip = d.client_ip" if search else ""
+            count_query = f"""
+            SELECT COUNT(*) as total
+            FROM log_entries l
+            {count_join}
+            {where_clause};
+            """
+            cursor.execute(count_query, params)
+            row = cursor.fetchone()
+            total_count = row["total"] if row else 0
 
         # Select paginated rows
         query = f"""

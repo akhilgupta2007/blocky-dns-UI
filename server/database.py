@@ -59,7 +59,9 @@ def get_connection():
         # Set busy timeout so concurrent writes from Blocky wait and retry cleanly
         conn.execute("PRAGMA busy_timeout = 30000;")
         conn.execute("PRAGMA synchronous = NORMAL;")
-        conn.execute("PRAGMA cache_size = 2000;")
+        conn.execute("PRAGMA cache_size = -65536;")
+        conn.execute("PRAGMA temp_store = MEMORY;")
+        conn.execute("PRAGMA mmap_size = 268435456;")
         conn.execute("PRAGMA foreign_keys = ON;")
         return conn
     except sqlite3.DatabaseError as e:

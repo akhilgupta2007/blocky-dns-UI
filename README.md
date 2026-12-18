@@ -8,7 +8,7 @@
 [![DNS Engine](https://img.shields.io/badge/DNS%20Engine-Blocky%20(Go)-00ADD8?logo=go)](https://github.com/0xERR0R/blocky)
 [![Security](https://img.shields.io/badge/Security-TLS%201.3%20%2B%20Strict%20DoH%2FDoT-00f5d4)](#-security--anti-sniffing-shield)
 [![RAM Footprint](https://img.shields.io/badge/Total%20RAM-%7E118%20MB-purple)](#-performance-benchmarks-raspberry-pi-1gb-ram)
-[![Release](https://img.shields.io/badge/Release-v1.5.0-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
+[![Release](https://img.shields.io/badge/Release-v1.5.1-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -413,6 +413,22 @@ docker compose up -d --build
 ---
 
 ## 📋 Changelog & Version History
+
+### [v1.5.1] - 2026-12-18
+
+#### 🐛 ASGI Middleware Stability & Disconnect Resilience
+* **Fixed `RuntimeError: No response returned.` / `anyio.EndOfStream` in `add_security_headers`**:
+  * Replaced Starlette's `@app.middleware("http")` (`BaseHTTPMiddleware`) in `server/main.py` with a pure ASGI `SecurityHeadersMiddleware` using `MutableHeaders`.
+  * Eliminates `anyio.EndOfStream` / `RuntimeError: No response returned.` crashes when clients disconnect mid-request, cancel browser fetches, or when `GZipMiddleware` / `StreamingResponse` / `FileResponse` requests abort early.
+  * Preserves all hardened security headers (`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Cache-Control`, `Pragma`) with zero memory-stream buffering overhead.
+
+#### ⚡ Query Log & Dashboard Metrics Performance
+* **Eliminated Event-Loop Blocking in `/api/stats/summary`**: Offloaded synchronous SQLite queries in `api_stats.py` to `asyncio.to_thread(...)` and consolidated `total_queries`, `blocked_queries`, `query_distribution`, and `active_clients` into covering-index scans (`idx_log_ts_type`, `idx_log_ts_ip`).
+* **Single-Pass `/api/stats/top-domains`**: Combined allowed and blocked domain aggregations into a single SQLite pass with `heapq.nlargest` ranking, cutting table-scan I/O in half.
+* **Fast Covering-Index Query Log Pagination (`api_logs.py`)**: Removed unnecessary `LEFT JOIN devices` from `COUNT(*)` when no search filter is active, and replaced full-table heap `NOT LIKE` scans on unfiltered `/api/logs` loads with a 10s-cached covering-index count (`idx_log_type`).
+* **Tuned SQLite Read/Temp PRAGMAs (`database.py`)**: Increased `PRAGMA cache_size` to 64 MB (`-65536`), enabled `PRAGMA temp_store = MEMORY`, and configured 256 MB `PRAGMA mmap_size` for faster aggregations.
+
+---
 
 ### [v1.5.0] - 2026-11-18
 

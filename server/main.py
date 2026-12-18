@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -49,7 +51,7 @@ HTTP_PORT = int(os.getenv("HTTP_PORT", "3000"))
 HTTPS_PORT = int(os.getenv("HTTPS_PORT", "3443"))
 ENABLE_HTTPS = os.getenv("ENABLE_HTTPS", "true").lower() == "true"
 
-APP_VERSION = "v1.5.0"
+APP_VERSION = "v1.5.1"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -110,17 +112,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Hardened Security Headers Middleware
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response: Response = await call_next(request)
-    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["X-XSS-Protection"] = "1; mode=block"
-    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
-    response.headers["Pragma"] = "no-cache"
-    return response
+# Hardened Security Headers Middleware (Pure ASGI to avoid BaseHTTPMiddleware EndOfStream on client disconnect)
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware that injects hardened security headers on HTTP responses."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["X-Frame-Options"] = "DENY"
+                headers["X-XSS-Protection"] = "1; mode=block"
+                headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+                headers["Pragma"] = "no-cache"
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Include all API routers
 app.include_router(auth_router)

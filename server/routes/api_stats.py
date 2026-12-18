@@ -1,3 +1,5 @@
+import asyncio
+import heapq
 import time
 from typing import Optional
 from fastapi import APIRouter, Depends, Query
@@ -92,6 +94,59 @@ def _resolve_range_modifier(range_param: Optional[str] = None) -> tuple[str, str
         # Multi-day bucket by date
         return f"-{days} days", "%Y-%m-%d", 1
 
+def _query_summary_sync(sql_modifier: str) -> dict:
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+
+        # Query distribution by response type in specified range (uses covering index idx_log_ts_type)
+        cursor.execute(f"""
+        SELECT 
+            response_type,
+            COUNT(*) as count
+        FROM log_entries
+        WHERE request_ts >= datetime('now', '{sql_modifier}')
+        GROUP BY response_type;
+        """)
+        dist_rows = cursor.fetchall()
+        query_distribution = {r["response_type"]: r["count"] for r in dist_rows}
+        total_q = sum(r["count"] for r in dist_rows)
+        blocked_q = query_distribution.get("BLOCKED", 0)
+        blocked_pct = round((blocked_q / total_q * 100), 1) if total_q > 0 else 0.0
+
+        # Active clients in specified range (uses covering index idx_log_ts_ip)
+        cursor.execute(f"""
+        SELECT COUNT(DISTINCT client_ip) as active_clients
+        FROM log_entries
+        WHERE request_ts >= datetime('now', '{sql_modifier}');
+        """)
+        client_row = cursor.fetchone()
+        active_devices = (client_row["active_clients"] if client_row else 0) or 0
+
+        # Total active rules from enabled blocklists
+        cursor.execute("SELECT SUM(rule_count) as rules_total FROM blocklists WHERE enabled = 1;")
+        rule_row = cursor.fetchone()
+        active_rules = (rule_row["rules_total"] if rule_row else 0) or 0
+
+        # Upstream latency average
+        cursor.execute("SELECT AVG(last_latency_ms) as avg_lat FROM upstreams WHERE enabled = 1 AND last_latency_ms > 0;")
+        lat_row = cursor.fetchone()
+        avg_latency = round(lat_row["avg_lat"], 1) if lat_row and lat_row["avg_lat"] else 12.4
+    finally:
+        conn.close()
+
+    return {
+        "total_queries_24h": total_q,
+        "blocked_queries_24h": blocked_q,
+        "blocked_percent": blocked_pct,
+        "active_devices_count": active_devices,
+        "active_rules_count": active_rules,
+        "upstream_latency_ms": avg_latency,
+        "query_distribution": query_distribution,
+        "range_modifier": sql_modifier,
+    }
+
+
 @router.get("/summary")
 async def get_summary(range: Optional[str] = Query(None, description="Time range (e.g. 24h, 3d, 7d, retention)")):
     cache_key = f"summary_{range or 'retention'}"
@@ -103,65 +158,16 @@ async def get_summary(range: Optional[str] = Query(None, description="Time range
         res["blocking_enabled"] = blocky_stat.get("blocking_enabled", True)
         return res
 
-    sql_modifier, _, _ = _resolve_range_modifier(range)
-
-    conn = get_connection()
-    try:
-        cursor = conn.cursor()
-
-        # Queries in specified range
-        cursor.execute(f"""
-        SELECT 
-            COUNT(*) as total_queries,
-            SUM(CASE WHEN response_type = 'BLOCKED' THEN 1 ELSE 0 END) as blocked_queries,
-            COUNT(DISTINCT client_ip) as active_clients
-        FROM log_entries
-        WHERE request_ts >= datetime('now', '{sql_modifier}');
-        """)
-        row = cursor.fetchone()
-        total_q = (row["total_queries"] if row else 0) or 0
-        blocked_q = (row["blocked_queries"] if row else 0) or 0
-        blocked_pct = round((blocked_q / total_q * 100), 1) if total_q > 0 else 0.0
-        active_devices = (row["active_clients"] if row else 0) or 0
-
-        # Total active rules from enabled blocklists
-        cursor.execute("SELECT SUM(rule_count) as rules_total FROM blocklists WHERE enabled = 1;")
-        rule_row = cursor.fetchone()
-        active_rules = (rule_row["rules_total"] if rule_row else 0) or 0
-
-        # Upstream latency average
-        cursor.execute("SELECT AVG(last_latency_ms) as avg_lat FROM upstreams WHERE enabled = 1 AND last_latency_ms > 0;")
-        lat_row = cursor.fetchone()
-        avg_latency = round(lat_row["avg_lat"], 1) if lat_row and lat_row["avg_lat"] else 12.4
-
-        # Query distribution by response type in specified range
-        cursor.execute(f"""
-        SELECT 
-            response_type,
-            COUNT(*) as count
-        FROM log_entries
-        WHERE request_ts >= datetime('now', '{sql_modifier}')
-        GROUP BY response_type;
-        """)
-        dist_rows = cursor.fetchall()
-        query_distribution = {r["response_type"]: r["count"] for r in dist_rows}
-    finally:
-        conn.close()
+    sql_modifier, _, _ = await asyncio.to_thread(_resolve_range_modifier, range)
+    summary_data = await asyncio.to_thread(_query_summary_sync, sql_modifier)
 
     # Blocky live status
     blocky_stat = await check_blocky_status()
 
     result = {
-        "total_queries_24h": total_q,
-        "blocked_queries_24h": blocked_q,
-        "blocked_percent": blocked_pct,
-        "active_devices_count": active_devices,
-        "active_rules_count": active_rules,
-        "upstream_latency_ms": avg_latency,
+        **summary_data,
         "blocky_online": blocky_stat.get("online", True),
         "blocking_enabled": blocky_stat.get("blocking_enabled", True),
-        "query_distribution": query_distribution,
-        "range_modifier": sql_modifier
     }
     _set_cached_stat(cache_key, result)
     return result
@@ -226,29 +232,32 @@ def get_top_domains(
     try:
         cursor = conn.cursor()
 
-        # Top allowed
+        # Single-pass aggregation across log_entries for both allowed and blocked domains
         cursor.execute(f"""
-        SELECT {q_expr} as domain, COUNT(*) as count
+        SELECT
+            {q_expr} as domain,
+            SUM(CASE WHEN response_type != 'BLOCKED' THEN 1 ELSE 0 END) as allowed_count,
+            SUM(CASE WHEN response_type = 'BLOCKED' THEN 1 ELSE 0 END) as blocked_count
         FROM log_entries
-        WHERE response_type != 'BLOCKED' AND request_ts >= datetime('now', '{sql_modifier}')
-        GROUP BY domain
-        ORDER BY count DESC
-        LIMIT {int(limit)};
+        WHERE request_ts >= datetime('now', '{sql_modifier}')
+        GROUP BY domain;
         """)
-        allowed = [dict(r) for r in cursor.fetchall() if r["domain"]]
-
-        # Top blocked
-        cursor.execute(f"""
-        SELECT {q_expr} as domain, COUNT(*) as count
-        FROM log_entries
-        WHERE response_type = 'BLOCKED' AND request_ts >= datetime('now', '{sql_modifier}')
-        GROUP BY domain
-        ORDER BY count DESC
-        LIMIT {int(limit)};
-        """)
-        blocked = [dict(r) for r in cursor.fetchall() if r["domain"]]
+        rows = cursor.fetchall()
     finally:
         conn.close()
+
+    top_allowed_rows = heapq.nlargest(
+        limit,
+        (r for r in rows if r["domain"] and r["allowed_count"] > 0),
+        key=lambda r: r["allowed_count"],
+    )
+    top_blocked_rows = heapq.nlargest(
+        limit,
+        (r for r in rows if r["domain"] and r["blocked_count"] > 0),
+        key=lambda r: r["blocked_count"],
+    )
+    allowed = [{"domain": r["domain"], "count": r["allowed_count"]} for r in top_allowed_rows]
+    blocked = [{"domain": r["domain"], "count": r["blocked_count"]} for r in top_blocked_rows]
 
     result = {"top_allowed": allowed, "top_blocked": blocked}
     _set_cached_stat(cache_key, result)
