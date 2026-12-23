@@ -65,6 +65,7 @@ function updateRequestIndicator(delta, method = "GET", endpoint = "") {
       else if (ep.includes("/control/settings")) msg = "Synchronizing configuration...";
       else if (ep.includes("/tools/caching")) msg = "Saving cache & prefetch settings...";
       else if (ep.includes("/tools/integration")) msg = "Saving integration architecture...";
+      else if (ep.includes("/dhcp/")) msg = "Applying DHCP configuration...";
 
       document.getElementById("actionStatusText").textContent = msg;
       pill.classList.add("active");
@@ -176,6 +177,7 @@ window.closeMobileSidebar = closeMobileSidebar;
 let currentProtectionTab = "adlists";
 let currentRoutingTab = "localDns";
 let currentSettingsTab = "resolvers";
+let currentDhcpTab = "leases";
 
 function switchView(viewName, subTab = null) {
   closeMobileSidebar();
@@ -200,6 +202,8 @@ function switchView(viewName, subTab = null) {
     if (!targetSubTab) targetSubTab = currentRoutingTab || "localDns";
   } else if (viewName === "settings") {
     if (!targetSubTab) targetSubTab = currentSettingsTab || "resolvers";
+  } else if (viewName === "dhcp") {
+    if (!targetSubTab) targetSubTab = currentDhcpTab || "leases";
   }
 
   currentView = canonicalView;
@@ -242,6 +246,8 @@ function switchView(viewName, subTab = null) {
     switchRoutingSubTab(targetSubTab, false);
   } else if (canonicalView === "settings" && targetSubTab) {
     switchSettingsSubTab(targetSubTab, false);
+  } else if (canonicalView === "dhcp" && targetSubTab) {
+    switchDhcpSubTab(targetSubTab, false);
   }
 
   // Teardown background streaming when leaving queryLog to avoid memory/network leaks
@@ -273,6 +279,9 @@ function switchView(viewName, subTab = null) {
     } else {
       loadSettingsView();
     }
+  }
+  if (canonicalView === "dhcp") {
+    loadDhcpView();
   }
 }
 

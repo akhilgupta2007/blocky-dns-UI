@@ -955,6 +955,69 @@ class TestBlockyDnsHub(unittest.TestCase):
         self.assertIsInstance(pruned, int)
         print(f"[OK] Log retention prune & WAL passive checkpoint verified (Pruned: {pruned})")
 
+    def test_21_dhcp_scopes_reservations_and_dns_sync(self):
+        """Verify DHCP Server APIs: status, scopes, reservations, lease-to-local-dns sync, and cleanup."""
+        # 1. Status & default scope
+        res = self.client.get("/api/dhcp/status", headers=TestBlockyDnsHub.headers)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("settings", res.json())
+        self.assertGreaterEqual(res.json()["stats"]["scopes"], 1)
+
+        # 2. Add isolated IoT scope
+        res_scope = self.client.post("/api/dhcp/scopes/add", json={
+            "name": "IoT Isolated Test",
+            "subnet_cidr": "10.99.0.0/24",
+            "start_ip": "10.99.0.100",
+            "end_ip": "10.99.0.200",
+            "gateway": "10.99.0.1",
+            "dns_servers": "10.99.0.2",
+            "domain_name": "iot",
+            "lease_time_sec": 3600,
+            "unknown_mac_policy": "reserved_only",
+            "enabled": True
+        }, headers=TestBlockyDnsHub.headers)
+        self.assertEqual(res_scope.status_code, 200)
+        scope_id = res_scope.json()["id"]
+
+        # 3. Add static IP reservation and verify auto-DNS sync
+        res_add = self.client.post("/api/dhcp/reservations/add", json={
+            "scope_id": scope_id,
+            "mac_address": "AA-BB-CC-DD-EE-11",
+            "ip_address": "10.99.0.50",
+            "hostname": "iot-sensor-1",
+            "friendly_name": "Living Room Sensor"
+        }, headers=TestBlockyDnsHub.headers)
+        self.assertEqual(res_add.status_code, 200)
+        self.assertEqual(res_add.json()["mac_address"], "aa:bb:cc:dd:ee:11")
+
+        # Verify local_dns auto-registration
+        res_dns = self.client.get("/api/local-dns", headers=TestBlockyDnsHub.headers)
+        self.assertEqual(res_dns.status_code, 200)
+        domains = {r["domain"]: r for r in res_dns.json()}
+        self.assertIn("iot-sensor-1.iot", domains)
+        self.assertEqual(domains["iot-sensor-1.iot"]["ip_address"], "10.99.0.50")
+
+        # 4. Simulate dnsmasq.leases sync
+        from dhcp_manager import LEASES_PATH, sync_leases_from_file, CONF_PATH
+        LEASES_PATH.parent.mkdir(parents=True, exist_ok=True)
+        LEASES_PATH.write_text("1893456000 b8:27:eb:11:22:33 10.99.0.105 rpi-node *\n", encoding="utf-8")
+        synced = sync_leases_from_file()
+        self.assertGreaterEqual(synced, 1)
+        self.assertTrue(CONF_PATH.exists())
+        conf_text = CONF_PATH.read_text(encoding="utf-8")
+        self.assertIn("port=0", conf_text)
+        self.assertIn("dhcp-ignore=tag:scope_", conf_text)
+
+        # 5. Cleanup test reservation, scope, and lease file
+        res_list = self.client.get("/api/dhcp/reservations", headers=TestBlockyDnsHub.headers).json()
+        for r in res_list:
+            if r["mac_address"] == "aa:bb:cc:dd:ee:11":
+                self.client.delete(f"/api/dhcp/reservations/{r['id']}", headers=TestBlockyDnsHub.headers)
+        self.client.delete(f"/api/dhcp/leases/b8:27:eb:11:22:33", headers=TestBlockyDnsHub.headers)
+        self.client.delete(f"/api/dhcp/scopes/{scope_id}", headers=TestBlockyDnsHub.headers)
+        self.client.delete("/api/local-dns/iot-sensor-1.iot", headers=TestBlockyDnsHub.headers)
+        print("[OK] DHCP Server scopes, isolation, reservations, and Local DNS sync verified")
+
 if __name__ == "__main__":
     unittest.main()
 

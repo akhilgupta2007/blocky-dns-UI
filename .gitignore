@@ -5,6 +5,7 @@ data/*.db-shm
 data/*_corrupt_*
 data/*.txt
 !data/.gitkeep
+data/dhcp/
 
 # Runtime generated configs
 config/config.yml

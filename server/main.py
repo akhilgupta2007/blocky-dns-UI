@@ -45,13 +45,14 @@ from api_tools import router as tools_router
 from api_control import router as control_router
 from api_backup import router as backup_router
 from api_services import router as services_router
+from api_dhcp import router as dhcp_router
 
 PUBLIC_DIR = BASE_DIR.parent / "public"
 HTTP_PORT = int(os.getenv("HTTP_PORT", "3000"))
 HTTPS_PORT = int(os.getenv("HTTPS_PORT", "3443"))
 ENABLE_HTTPS = os.getenv("ENABLE_HTTPS", "true").lower() == "true"
 
-APP_VERSION = "v1.5.1"
+APP_VERSION = "v1.6.0"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -78,6 +79,13 @@ async def lifespan(app: FastAPI):
         else:
             raise
     reload_routing_cache()
+    try:
+        from dhcp_manager import ensure_default_scope, generate_dhcp_configs, sync_leases_from_file
+        ensure_default_scope()
+        generate_dhcp_configs("RELOAD_FULL")
+        sync_leases_from_file()
+    except Exception as dhcp_err:
+        print(f"[DHCP] Init note: {dhcp_err}")
     start_retention_scheduler()
     start_benchmark_scheduler()
     try:
@@ -154,6 +162,7 @@ app.include_router(tools_router)
 app.include_router(control_router)
 app.include_router(backup_router)
 app.include_router(services_router)
+app.include_router(dhcp_router)
 
 # Mount static frontend assets
 app.mount("/css", StaticFiles(directory=str(PUBLIC_DIR / "css")), name="css")

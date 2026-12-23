@@ -8,7 +8,7 @@
 [![DNS Engine](https://img.shields.io/badge/DNS%20Engine-Blocky%20(Go)-00ADD8?logo=go)](https://github.com/0xERR0R/blocky)
 [![Security](https://img.shields.io/badge/Security-TLS%201.3%20%2B%20Strict%20DoH%2FDoT-00f5d4)](#-security--anti-sniffing-shield)
 [![RAM Footprint](https://img.shields.io/badge/Total%20RAM-%7E118%20MB-purple)](#-performance-benchmarks-raspberry-pi-1gb-ram)
-[![Release](https://img.shields.io/badge/Release-v1.5.1-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
+[![Release](https://img.shields.io/badge/Release-v1.6.0-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -413,6 +413,14 @@ docker compose up -d --build
 ---
 
 ## 📋 Changelog & Version History
+
+### [v1.6.0] - 2026-12-21
+#### ✨ Added
+- **DHCP Server & Sidecar Architecture (`dnsmasq` DHCP-only, `port=0`)**: Added a dedicated `dhcp` sidecar container (`dhcp/Dockerfile`, `dhcp/entrypoint.py`) running on `network_mode: host` for Proxmox LXC / Linux Docker L2 broadcast compatibility while keeping `blocky` and `hub` isolated on `blocky-net`.
+- **IP Reservations & 1-Click Lease Pinning**: Static `MAC → IP` bindings with hostname, friendly label, and Blocky group assignment, plus 1-click **Reserve** from Active Leases.
+- **Automatic Device Name Resolution**: Syncs DHCP lease hostnames and static reservations into `local_dns` (`source='dhcp'`) and Blocky `customDNS.mapping` for instant `.lan` resolution.
+- **Network Range Isolation & Custom Options**: Multi-scope subnet/VLAN pools with per-scope DNS/gateway, `Allow All` / `Reserved Only` / `Quarantine` MAC isolation policies, custom DHCP options (PXE/NTP/routes), OUI vendor lookup, and a LAN **Rogue DHCP Server Scanner**.
+- **UI Navigation**: Added **DHCP Server** under **DNS & Network** in the sidebar with Active Leases, IP Reservations, Scopes & Isolation, and Settings & Rogue Scan tabs.
 
 ### [v1.5.1] - 2026-12-18
 

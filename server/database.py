@@ -314,6 +314,91 @@ def init_db():
     );
     """)
 
+    # 11. DHCP Scopes table (Subnets, VLANs, and Network Range Isolation)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS dhcp_scopes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        interface TEXT DEFAULT '',
+        subnet_cidr TEXT NOT NULL,
+        start_ip TEXT NOT NULL,
+        end_ip TEXT NOT NULL,
+        gateway TEXT NOT NULL,
+        dns_servers TEXT NOT NULL,
+        domain_name TEXT DEFAULT 'lan',
+        lease_time_sec INTEGER DEFAULT 86400,
+        unknown_mac_policy TEXT DEFAULT 'allow_all', -- 'allow_all', 'reserved_only', 'quarantine'
+        quarantine_scope_id INTEGER,
+        group_name TEXT DEFAULT 'default',
+        enabled INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL
+    );
+    """)
+
+    # 12. DHCP Reservations table (Static MAC -> IP bindings)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS dhcp_reservations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scope_id INTEGER NOT NULL,
+        mac_address TEXT UNIQUE NOT NULL,
+        ip_address TEXT UNIQUE NOT NULL,
+        hostname TEXT DEFAULT '',
+        friendly_name TEXT DEFAULT '',
+        group_name TEXT DEFAULT 'default',
+        custom_options_json TEXT DEFAULT '{}',
+        enabled INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (scope_id) REFERENCES dhcp_scopes(id) ON DELETE CASCADE
+    );
+    """)
+
+    # 13. DHCP Active Leases table (Synced from dnsmasq.leases)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS dhcp_leases (
+        mac_address TEXT PRIMARY KEY,
+        scope_id INTEGER,
+        ip_address TEXT NOT NULL,
+        hostname TEXT DEFAULT '',
+        vendor TEXT DEFAULT '',
+        fingerprint TEXT DEFAULT '',
+        state TEXT DEFAULT 'ACTIVE', -- 'ACTIVE', 'RESERVED', 'EXPIRED'
+        lease_start TEXT,
+        lease_end TEXT,
+        last_seen TEXT NOT NULL
+    );
+    """)
+
+    # 14. DHCP Custom Options table (PXE/TFTP, NTP, Search Domain, Static Routes)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS dhcp_options (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scope_id INTEGER,
+        option_code INTEGER NOT NULL,
+        option_name TEXT NOT NULL,
+        option_value TEXT NOT NULL,
+        value_type TEXT DEFAULT 'string',
+        enabled INTEGER DEFAULT 1,
+        FOREIGN KEY (scope_id) REFERENCES dhcp_scopes(id) ON DELETE CASCADE
+    );
+    """)
+
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_dhcp_leases_ip ON dhcp_leases(ip_address);")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_dhcp_res_scope ON dhcp_reservations(scope_id, ip_address);")
+
+    # Safe column migrations for devices and local_dns synchronization
+    for tbl, col, col_def in [
+        ("devices", "mac_address", "TEXT DEFAULT ''"),
+        ("devices", "dhcp_state", "TEXT DEFAULT ''"),
+        ("local_dns", "source", "TEXT DEFAULT 'manual'"),
+    ]:
+        cursor.execute(f"PRAGMA table_info({tbl});")
+        cols = {c["name"] for c in cursor.fetchall()}
+        if col not in cols:
+            try:
+                cursor.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_def};")
+            except Exception:
+                pass
+
     conn.commit()
     conn.close()
 

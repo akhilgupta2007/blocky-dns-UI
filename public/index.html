@@ -19,7 +19,7 @@
         <div class="brand-text">
           <div style="display: flex; align-items: center; gap: 6px;">
             <h2>BlockyDNS Hub</h2>
-            <span class="version-badge" style="font-size: 0.65rem; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); padding: 1px 5px; border-radius: 4px; font-weight: 600;">v1.5.1</span>
+            <span class="version-badge" style="font-size: 0.65rem; background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); padding: 1px 5px; border-radius: 4px; font-weight: 600;">v1.6.0</span>
           </div>
           <span>Homelab DNS</span>
         </div>
@@ -73,6 +73,13 @@
           <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
           <span>Geo-Routing & SmartDNS</span>
         </a>
+        <a id="navDhcp" class="nav-item" onclick="switchView('dhcp', 'leases')" style="display: flex; align-items: center; justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"></path></svg>
+            <span>DHCP Server</span>
+          </div>
+          <span id="dhcpNavBadge" class="badge-mini" style="font-size: 0.68rem; padding: 1px 6px; background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 10px;">OFF</span>
+        </a>
 
         <!-- PILLAR 4: SYSTEM & TOOLS -->
         <div class="nav-group-label">System & Tools</div>
@@ -106,7 +113,7 @@
           </div>
         </div>
         <div style="margin-top: 8px; text-align: center; font-size: 0.72rem; color: #94a3b8; opacity: 0.85;">
-          BlockyDNS Hub &bull; <span>v1.5.1</span>
+          BlockyDNS Hub &bull; <span>v1.6.0</span>
         </div>
       </div>
 
@@ -697,6 +704,250 @@
                     <!-- Populated by JS -->
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5B. DHCP SERVER VIEW -->
+        <section id="viewDhcp" class="view-section">
+          <div class="subnav-segmented-bar">
+            <button type="button" class="subnav-pill active" id="subtabBtnDhcpLeases" onclick="switchDhcpSubTab('leases')">
+              <span>📋 Active Leases</span>
+            </button>
+            <button type="button" class="subnav-pill" id="subtabBtnDhcpReservations" onclick="switchDhcpSubTab('reservations')">
+              <span>📌 IP Reservations</span>
+            </button>
+            <button type="button" class="subnav-pill" id="subtabBtnDhcpScopes" onclick="switchDhcpSubTab('scopes')">
+              <span>🛡️ Scopes & Isolation</span>
+            </button>
+            <button type="button" class="subnav-pill" id="subtabBtnDhcpSettings" onclick="switchDhcpSubTab('settings')">
+              <span>⚙️ Settings & Rogue Scan</span>
+            </button>
+          </div>
+
+          <!-- DHCP Status Summary Banner -->
+          <div class="card" style="margin-bottom: 16px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+              <span id="dhcpStatusPill" class="pill" style="background: rgba(148,163,184,0.15); color: #94a3b8; font-weight: 700;">DHCP: Disabled</span>
+              <span style="font-size: 0.84rem; color: var(--text-muted);">Active Leases: <strong id="dhcpStatLeases" style="color: var(--text-main);">0</strong></span>
+              <span style="font-size: 0.84rem; color: var(--text-muted);">Reservations: <strong id="dhcpStatReservations" style="color: var(--text-main);">0</strong></span>
+              <span style="font-size: 0.84rem; color: var(--text-muted);">Pool Utilization: <strong id="dhcpStatUtil" style="color: var(--accent-cyan);">0%</strong></span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="loadDhcpView()">↻ Refresh</button>
+              <button type="button" id="dhcpQuickToggleBtn" class="btn btn-primary btn-sm" onclick="toggleDhcpEnabledQuick()">Enable DHCP</button>
+            </div>
+          </div>
+
+          <!-- Subpane 1: Active Leases -->
+          <div id="subpaneDhcpLeases" class="sub-pane active">
+            <div class="card">
+              <div class="card-title"><span>Active &amp; Recent DHCP Leases</span></div>
+              <div class="table-responsive">
+                <table class="modern-table">
+                  <thead>
+                    <tr>
+                      <th>IP Address</th>
+                      <th>MAC Address</th>
+                      <th>Hostname / Vendor</th>
+                      <th>Scope</th>
+                      <th>State</th>
+                      <th>Expires</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dhcpLeasesTableBody">
+                    <tr><td colspan="7" style="text-align: center; color: var(--text-dim); padding: 20px;">Loading leases...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subpane 2: IP Reservations -->
+          <div id="subpaneDhcpReservations" class="sub-pane">
+            <div class="grid-responsive-2col">
+              <div class="card">
+                <div class="card-title"><span>Static IP Reservations</span></div>
+                <div class="table-responsive">
+                  <table class="modern-table">
+                    <thead>
+                      <tr>
+                        <th>IP Address</th>
+                        <th>MAC Address</th>
+                        <th>Hostname</th>
+                        <th>Scope</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dhcpReservationsTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="card">
+                <div class="card-title"><span>Add Static IP Reservation</span></div>
+                <form onsubmit="handleAddDhcpReservation(event)">
+                  <div class="form-group">
+                    <label class="form-label" for="resMac">MAC Address</label>
+                    <input type="text" id="resMac" class="form-input" placeholder="aa:bb:cc:dd:ee:ff" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="resIp">Reserved IPv4 Address</label>
+                    <input type="text" id="resIp" class="form-input" placeholder="192.168.1.50" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="resHostname">Hostname (Auto-registered in Local DNS)</label>
+                    <input type="text" id="resHostname" class="form-input" placeholder="homelab-nas">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="resFriendly">Friendly Label</label>
+                    <input type="text" id="resFriendly" class="form-input" placeholder="Synology NAS">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="resScopeId">DHCP Scope (Optional auto-match)</label>
+                    <select id="resScopeId" class="form-select"></select>
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%;">Save IP Reservation</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subpane 3: Scopes & Network Range Isolation -->
+          <div id="subpaneDhcpScopes" class="sub-pane">
+            <div class="grid-responsive-2col">
+              <div class="card">
+                <div class="card-title"><span>DHCP Scopes &amp; Isolated Ranges</span></div>
+                <div class="table-responsive">
+                  <table class="modern-table">
+                    <thead>
+                      <tr>
+                        <th>Scope</th>
+                        <th>Subnet &amp; Pool</th>
+                        <th>Isolation Policy</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dhcpScopesTableBody"></tbody>
+                  </table>
+                </div>
+
+                <div class="card-title" style="margin-top: 22px;"><span>Custom DHCP Options (PXE, NTP, Routes)</span></div>
+                <form onsubmit="handleAddDhcpOption(event)" style="display: grid; grid-template-columns: 90px 1fr 1fr 100px; gap: 8px; margin-bottom: 12px;">
+                  <input type="number" id="optCode" class="form-input" placeholder="Code (66)" min="1" max="254" required>
+                  <input type="text" id="optName" class="form-input" placeholder="Name (tftp-server)" required>
+                  <input type="text" id="optValue" class="form-input" placeholder="Value (192.168.1.10)" required>
+                  <button type="submit" class="btn btn-secondary btn-sm">+ Option</button>
+                </form>
+                <div class="table-responsive">
+                  <table class="modern-table">
+                    <thead>
+                      <tr><th>Code</th><th>Name</th><th>Value</th><th>Actions</th></tr>
+                    </thead>
+                    <tbody id="dhcpOptionsTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-title"><span>Add DHCP Scope / VLAN Range</span></div>
+                <form onsubmit="handleAddDhcpScope(event)">
+                  <div class="form-group">
+                    <label class="form-label" for="scopeName">Scope Name</label>
+                    <input type="text" id="scopeName" class="form-input" placeholder="IoT Isolated VLAN" required>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="scopeCidr">Subnet CIDR</label>
+                    <input type="text" id="scopeCidr" class="form-input" placeholder="10.20.0.0/24" required>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label class="form-label" for="scopeStartIp">Pool Start IP</label>
+                      <input type="text" id="scopeStartIp" class="form-input" placeholder="10.20.0.100" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="scopeEndIp">Pool End IP</label>
+                      <input type="text" id="scopeEndIp" class="form-input" placeholder="10.20.0.200" required>
+                    </div>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label class="form-label" for="scopeGateway">Gateway</label>
+                      <input type="text" id="scopeGateway" class="form-input" placeholder="10.20.0.1" required>
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="scopeDns">DNS Servers (comma-sep)</label>
+                      <input type="text" id="scopeDns" class="form-input" placeholder="192.168.1.2" required>
+                    </div>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label class="form-label" for="scopeInterface">NIC / Interface (Optional)</label>
+                      <input type="text" id="scopeInterface" class="form-input" placeholder="eth1">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="scopePolicy">Unknown MAC Isolation</label>
+                      <select id="scopePolicy" class="form-select">
+                        <option value="allow_all">Allow All (Standard Pool)</option>
+                        <option value="reserved_only">Reserved MACs Only (Strict Isolation)</option>
+                        <option value="quarantine">Quarantine Unknown MACs</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-group">
+                      <label class="form-label" for="scopeDomain">Local Domain</label>
+                      <input type="text" id="scopeDomain" class="form-input" value="lan">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label" for="scopeLeaseSec">Lease Time (sec)</label>
+                      <input type="number" id="scopeLeaseSec" class="form-input" value="86400" min="120" max="31536000">
+                    </div>
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%;">Create DHCP Scope</button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subpane 4: Settings & Rogue Scanner -->
+          <div id="subpaneDhcpSettings" class="sub-pane">
+            <div class="grid-responsive-2col">
+              <div class="card">
+                <div class="card-title"><span>DHCP Server Configuration (Proxmox LXC Sidecar)</span></div>
+                <form onsubmit="handleSaveDhcpSettings(event)">
+                  <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                    <input type="checkbox" id="dhcpSetEnabled">
+                    <label for="dhcpSetEnabled" style="margin: 0; font-weight: 600;">Enable DHCP Server (dnsmasq port=0)</label>
+                  </div>
+                  <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                    <input type="checkbox" id="dhcpSetAutoDns" checked>
+                    <label for="dhcpSetAutoDns" style="margin: 0;">Auto-register client hostnames in Local DNS</label>
+                  </div>
+                  <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+                    <input type="checkbox" id="dhcpSetAuth" checked>
+                    <label for="dhcpSetAuth" style="margin: 0;">Authoritative Mode (faster lease renewals)</label>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="dhcpSetInterface">Bind Interfaces (comma-separated, blank = all non-Docker NICs)</label>
+                    <input type="text" id="dhcpSetInterface" class="form-input" placeholder="eth0">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="dhcpSetDomain">Default Local Domain Suffix</label>
+                    <input type="text" id="dhcpSetDomain" class="form-input" value="lan">
+                  </div>
+                  <button type="submit" class="btn btn-primary" style="width: 100%;">Save &amp; Apply DHCP Settings</button>
+                </form>
+              </div>
+
+              <div class="card">
+                <div class="card-title"><span>Rogue DHCP Server Scanner</span></div>
+                <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 14px;">
+                  Broadcasts a passive <code>DHCPDISCOVER</code> probe on your L2 network to detect if another DHCP server (such as an ISP router) is still active.
+                </p>
+                <button type="button" class="btn btn-secondary" onclick="handleScanRogueDhcp()" style="margin-bottom: 14px;">🔍 Scan LAN for Rogue DHCP Servers</button>
+                <div id="rogueScanResults" style="font-size: 0.84rem; color: var(--text-dim);">No scan run yet.</div>
               </div>
             </div>
           </div>
@@ -1309,5 +1560,6 @@
   <script src="/js/tools.js?v=21"></script>
   <script src="/js/settings.js?v=21"></script>
   <script src="/js/services.js?v=21"></script>
+  <script src="/js/dhcp.js?v=22"></script>
 </body>
 </html>

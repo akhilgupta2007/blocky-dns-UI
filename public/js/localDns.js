@@ -13,34 +13,42 @@ async function loadLocalDns() {
 
     tbody.innerHTML = records.map(r => {
       const targetId = r.id != null ? r.id : r.domain;
+      const safeDomain = escapeHtml(r.domain);
+      const safeIp = escapeHtml(r.ip_address);
+      const safeType = escapeHtml(r.record_type);
+      const dhcpBadge = r.source === "dhcp"
+        ? `<span class="pill" style="background: rgba(16, 185, 129, 0.15); color: #34d399; margin-left: 6px; font-size: 0.68rem;">DHCP Auto</span>`
+        : "";
       return `
         <tr class="localdns-card-row">
           <!-- MOBILE VIEW -->
           <td class="mobile-only">
             <div class="localdns-card-header">
               <div style="font-family: monospace; font-weight: 700; color: var(--text-main); font-size: 0.92rem; word-break: break-all;">
-                ${r.domain}
+                ${safeDomain}
                 ${r.is_wildcard ? `<span class="pill" style="background: rgba(6, 182, 212, 0.15); color: var(--accent-cyan); margin-left: 6px; font-size: 0.68rem;">Wildcard</span>` : ""}
+                ${dhcpBadge}
               </div>
-              <button class="btn btn-danger btn-sm" onclick="window.handleDeleteLocalDns('${targetId}', '${r.domain}')" style="padding: 3px 8px; font-size: 0.78rem;">✕</button>
+              <button class="btn btn-danger btn-sm" onclick="window.handleDeleteLocalDns('${targetId}', '${safeDomain}')" style="padding: 3px 8px; font-size: 0.78rem;">✕</button>
             </div>
             <div class="localdns-target-box" style="margin-top: 8px;">
-              <code style="color: var(--accent-green); font-size: 0.84rem; font-weight: 600;">${r.ip_address}</code>
-              <span class="pill" style="background: rgba(255, 255, 255, 0.06); font-family: monospace; font-size: 0.72rem;">${r.record_type}</span>
+              <code style="color: var(--accent-green); font-size: 0.84rem; font-weight: 600;">${safeIp}</code>
+              <span class="pill" style="background: rgba(255, 255, 255, 0.06); font-family: monospace; font-size: 0.72rem;">${safeType}</span>
             </div>
           </td>
 
           <!-- DESKTOP VIEW -->
           <td class="desktop-only">
             <div style="font-family: monospace; font-weight: 600; color: var(--text-main);">
-              ${r.domain}
+              ${safeDomain}
               ${r.is_wildcard ? `<span class="pill" style="background: rgba(6, 182, 212, 0.15); color: var(--accent-cyan); margin-left: 6px;">Wildcard</span>` : ""}
+              ${dhcpBadge}
             </div>
           </td>
-          <td class="desktop-only"><code style="color: var(--accent-green);">${r.ip_address}</code></td>
-          <td class="desktop-only"><span style="font-family: monospace; font-size: 0.78rem; color: var(--text-muted);">${r.record_type}</span></td>
+          <td class="desktop-only"><code style="color: var(--accent-green);">${safeIp}</code></td>
+          <td class="desktop-only"><span style="font-family: monospace; font-size: 0.78rem; color: var(--text-muted);">${safeType}</span></td>
           <td class="desktop-only">
-            <button class="btn btn-danger btn-sm" onclick="window.handleDeleteLocalDns('${targetId}', '${r.domain}')">✕ Remove</button>
+            <button class="btn btn-danger btn-sm" onclick="window.handleDeleteLocalDns('${targetId}', '${safeDomain}')">✕ Remove</button>
           </td>
         </tr>
       `;
