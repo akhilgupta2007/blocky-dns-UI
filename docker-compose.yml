@@ -28,7 +28,7 @@ services:
       hub:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:4000/api/blocking/status || exit 1"]
+      test: ["CMD", "/app/blocky", "healthcheck"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -88,7 +88,7 @@ services:
         max-file: "3"
     environment:
       - DATA_DIR=/app/data
-      - APP_VERSION=v1.6.1
+      - APP_VERSION=v1.6.2
     volumes:
       - ./data:/app/data
     depends_on:

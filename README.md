@@ -8,7 +8,7 @@
 [![DNS Engine](https://img.shields.io/badge/DNS%20Engine-Blocky%20(Go)-00ADD8?logo=go)](https://github.com/0xERR0R/blocky)
 [![Security](https://img.shields.io/badge/Security-TLS%201.3%20%2B%20Strict%20DoH%2FDoT-00f5d4)](#-security--anti-sniffing-shield)
 [![RAM Footprint](https://img.shields.io/badge/Total%20RAM-%7E118%20MB-purple)](#-performance-benchmarks-raspberry-pi-1gb-ram)
-[![Release](https://img.shields.io/badge/Release-v1.6.1-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
+[![Release](https://img.shields.io/badge/Release-v1.6.2-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -413,6 +413,10 @@ docker compose up -d --build
 ---
 
 ## 📋 Changelog & Version History
+
+### [v1.6.2] - 2026-12-23
+#### 🐛 Fixed
+- **Blocky Engine Healthcheck**: Replaced `CMD-SHELL wget` with `["CMD", "/app/blocky", "healthcheck"]` in `docker-compose.yml` and `docker-compose.ghcr.yml` so the scratch/distroless `blocky` container no longer reports `unhealthy` due to missing `/bin/sh`.
 
 ### [v1.6.1] - 2026-12-23
 #### ✨ Improved

@@ -10,7 +10,7 @@ COPY entrypoint.py /app/entrypoint.py
 
 ENV PYTHONUNBUFFERED=1 \
     DATA_DIR=/app/data \
-    APP_VERSION=v1.6.1
+    APP_VERSION=v1.6.2
 
 RUN mkdir -p /app/data/dhcp && chmod +x /app/entrypoint.py
 
