@@ -8,7 +8,7 @@
 [![DNS Engine](https://img.shields.io/badge/DNS%20Engine-Blocky%20(Go)-00ADD8?logo=go)](https://github.com/0xERR0R/blocky)
 [![Security](https://img.shields.io/badge/Security-TLS%201.3%20%2B%20Strict%20DoH%2FDoT-00f5d4)](#-security--anti-sniffing-shield)
 [![RAM Footprint](https://img.shields.io/badge/Total%20RAM-%7E118%20MB-purple)](#-performance-benchmarks-raspberry-pi-1gb-ram)
-[![Release](https://img.shields.io/badge/Release-v1.6.0-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
+[![Release](https://img.shields.io/badge/Release-v1.6.1-green.svg)](https://github.com/akhilgupta2007/blocky-dns-UI/releases)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -413,6 +413,10 @@ docker compose up -d --build
 ---
 
 ## 📋 Changelog & Version History
+
+### [v1.6.1] - 2026-12-23
+#### ✨ Improved
+- **DHCP UX Overhaul**: Renamed tabs to plain-English labels (*Connected Devices (Leases)*, *Static IP Reservations*, *IP Pools & Isolation*, *Setup & Safety Check*), added a 3-step quick setup guide, added inline **✏️ Edit** support for existing IP pools, tucked Custom DHCP Options into a collapsible *Advanced* drawer, and added clear explanations for Isolation and the Router Conflict Check (Rogue DHCP Scanner).
 
 ### [v1.6.0] - 2026-12-21
 #### ✨ Added

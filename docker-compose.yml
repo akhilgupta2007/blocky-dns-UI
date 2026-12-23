@@ -88,7 +88,7 @@ services:
         max-file: "3"
     environment:
       - DATA_DIR=/app/data
-      - APP_VERSION=v1.6.0
+      - APP_VERSION=v1.6.1
     volumes:
       - ./data:/app/data
     depends_on:

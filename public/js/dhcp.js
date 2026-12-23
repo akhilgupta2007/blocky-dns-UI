@@ -3,6 +3,7 @@
 // ==========================================================
 
 let dhcpStatusCache = null;
+let dhcpScopesCache = [];
 
 function switchDhcpSubTab(tabName, shouldLoad = true) {
   window.currentDhcpTab = tabName;
@@ -163,6 +164,7 @@ function renderDhcpReservations(reservations) {
 }
 
 function renderDhcpScopes(scopes) {
+  dhcpScopesCache = scopes || [];
   const tbody = document.getElementById("dhcpScopesTableBody");
   const select = document.getElementById("resScopeId");
   if (select) {
@@ -171,7 +173,7 @@ function renderDhcpScopes(scopes) {
   }
   if (!tbody) return;
   if (scopes.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 20px;">No DHCP scopes configured.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: var(--text-dim); padding: 20px;">No IP pools configured.</td></tr>`;
     return;
   }
   const policyLabels = {
@@ -186,11 +188,14 @@ function renderDhcpScopes(scopes) {
         <div style="font-size: 0.74rem; color: var(--text-dim);">.${escapeHtml(s.domain_name || "lan")}${s.interface ? " &bull; " + escapeHtml(s.interface) : ""}</div>
       </td>
       <td>
-        <code style="font-size: 0.8rem;">${escapeHtml(s.subnet_cidr)}</code>
-        <div style="font-size: 0.74rem; color: var(--text-muted);">${escapeHtml(s.start_ip)} - ${escapeHtml(s.end_ip)}</div>
+        <code style="font-size: 0.8rem;">${escapeHtml(s.start_ip)} – ${escapeHtml(s.end_ip)}</code>
+        <div style="font-size: 0.74rem; color: var(--text-muted);">GW: ${escapeHtml(s.gateway)} &bull; DNS: ${escapeHtml(s.dns_servers)}</div>
       </td>
       <td><span class="pill">${escapeHtml(policyLabels[s.unknown_mac_policy] || s.unknown_mac_policy)}</span></td>
-      <td><button class="btn btn-danger btn-sm" onclick="handleDeleteDhcpScope(${Number(s.id)})">✕</button></td>
+      <td style="display: flex; gap: 6px;">
+        <button class="btn btn-secondary btn-sm" onclick="editDhcpScope(${Number(s.id)})">✏️ Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="handleDeleteDhcpScope(${Number(s.id)})">✕</button>
+      </td>
     </tr>
   `).join("");
 }
@@ -293,28 +298,73 @@ async function handleRevokeLease(mac) {
 }
 window.handleRevokeLease = handleRevokeLease;
 
-async function handleAddDhcpScope(event) {
+function editDhcpScope(id) {
+  const sc = dhcpScopesCache.find(s => Number(s.id) === Number(id));
+  if (!sc) return;
+  document.getElementById("editingScopeId").value = sc.id;
+  document.getElementById("scopeName").value = sc.name || "";
+  document.getElementById("scopeCidr").value = sc.subnet_cidr || "";
+  document.getElementById("scopeStartIp").value = sc.start_ip || "";
+  document.getElementById("scopeEndIp").value = sc.end_ip || "";
+  document.getElementById("scopeGateway").value = sc.gateway || "";
+  document.getElementById("scopeDns").value = sc.dns_servers || "";
+  document.getElementById("scopeInterface").value = sc.interface || "";
+  document.getElementById("scopePolicy").value = sc.unknown_mac_policy || "allow_all";
+  document.getElementById("scopeDomain").value = sc.domain_name || "lan";
+  document.getElementById("scopeLeaseSec").value = sc.lease_time_sec || 86400;
+
+  document.getElementById("scopeFormTitle").textContent = `Edit IP Pool: ${sc.name}`;
+  document.getElementById("scopeSubmitBtn").textContent = "Save Pool Changes";
+  document.getElementById("scopeCancelEditBtn").style.display = "inline-block";
+}
+window.editDhcpScope = editDhcpScope;
+
+function cancelEditDhcpScope() {
+  document.getElementById("editingScopeId").value = "";
+  document.getElementById("scopeFormTitle").textContent = "Add New IP Pool / VLAN";
+  document.getElementById("scopeSubmitBtn").textContent = "Create IP Pool";
+  document.getElementById("scopeCancelEditBtn").style.display = "none";
+  const form = document.getElementById("scopeName").closest("form");
+  if (form) form.reset();
+}
+window.cancelEditDhcpScope = cancelEditDhcpScope;
+
+async function handleSaveDhcpScope(event) {
   event.preventDefault();
-  await apiRequest("/api/dhcp/scopes/add", {
-    method: "POST",
-    body: JSON.stringify({
-      name: document.getElementById("scopeName").value.trim(),
-      subnet_cidr: document.getElementById("scopeCidr").value.trim(),
-      start_ip: document.getElementById("scopeStartIp").value.trim(),
-      end_ip: document.getElementById("scopeEndIp").value.trim(),
-      gateway: document.getElementById("scopeGateway").value.trim(),
-      dns_servers: document.getElementById("scopeDns").value.trim(),
-      interface: document.getElementById("scopeInterface").value.trim(),
-      unknown_mac_policy: document.getElementById("scopePolicy").value,
-      domain_name: document.getElementById("scopeDomain").value.trim() || "lan",
-      lease_time_sec: Number(document.getElementById("scopeLeaseSec").value) || 86400,
-    }),
-  });
-  showToast("DHCP scope created");
-  event.target.reset();
+  const editingId = document.getElementById("editingScopeId").value;
+  const payload = {
+    name: document.getElementById("scopeName").value.trim(),
+    subnet_cidr: document.getElementById("scopeCidr").value.trim(),
+    start_ip: document.getElementById("scopeStartIp").value.trim(),
+    end_ip: document.getElementById("scopeEndIp").value.trim(),
+    gateway: document.getElementById("scopeGateway").value.trim(),
+    dns_servers: document.getElementById("scopeDns").value.trim(),
+    interface: document.getElementById("scopeInterface").value.trim(),
+    unknown_mac_policy: document.getElementById("scopePolicy").value,
+    domain_name: document.getElementById("scopeDomain").value.trim() || "lan",
+    lease_time_sec: Number(document.getElementById("scopeLeaseSec").value) || 86400,
+    enabled: true,
+  };
+
+  if (editingId) {
+    await apiRequest(`/api/dhcp/scopes/${editingId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+    showToast("IP pool updated");
+    cancelEditDhcpScope();
+  } else {
+    await apiRequest("/api/dhcp/scopes/add", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    showToast("IP pool created");
+    event.target.reset();
+  }
   await loadDhcpView();
 }
-window.handleAddDhcpScope = handleAddDhcpScope;
+window.handleSaveDhcpScope = handleSaveDhcpScope;
+window.handleAddDhcpScope = handleSaveDhcpScope;
 
 async function handleDeleteDhcpScope(id) {
   await apiRequest(`/api/dhcp/scopes/${id}`, { method: "DELETE" });
